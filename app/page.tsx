@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Signature, { type SignatureRef } from '@uiw/react-signature';
@@ -115,8 +115,6 @@ export default function Home() {
   const [mostrarCapturaFirma, setMostrarCapturaFirma] = useState(false);
   const [firmaRegistrada, setFirmaRegistrada] = useState(false);
 
-  const [datosJson, setDatosJson] = useState<FormularioRegistro | null>(null);
-
   const { register, handleSubmit, setValue, formState, reset } = useForm<FormularioRegistro>({
     resolver: zodResolver(esquemaRegistro),
     defaultValues: {
@@ -132,6 +130,9 @@ export default function Home() {
   });
 
   const { errors } = formState;
+  const manejarEnvioFormulario = (evento: FormEvent<HTMLFormElement>) => {
+    void handleSubmit(enviarFormulario)(evento);
+  };
 
   const normalizarCedula = (valor: string) => valor.replace(/[^0-9]/g, '');
   const normalizarTexto = (valor: string) => valor.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]+/gu, '');
@@ -148,13 +149,31 @@ export default function Home() {
     setFirmaRegistrada(false);
   };
 
-  const enviarFormulario = (datos: FormularioRegistro) => {
+  const enviarFormulario = async (datos: FormularioRegistro) => {
     console.log('Registro de acceso y actividades al datacenter:', datos);
-    setDatosJson(datos);
-    alert('Formulario enviado. Revise la consola para ver los datos.');
-    reset();
-    limpiarFirma();
-    setMostrarCapturaFirma(false);
+
+    try {
+      const respuesta = await fetch('/api/respuesta', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(datos),
+      });
+
+      if (!respuesta.ok) {
+        const mensajeError = await respuesta.text();
+        throw new Error(mensajeError || 'No se pudo guardar respuesta.json');
+      }
+
+      alert('Formulario enviado. La respuesta quedó en respuesta.json y en la consola.');
+      reset();
+      limpiarFirma();
+      setMostrarCapturaFirma(false);
+    } catch (error) {
+      console.error('Error al guardar respuesta.json:', error);
+      alert('No se pudo guardar respuesta.json. Revisa la consola.');
+    }
   };
 
   return (
@@ -175,7 +194,7 @@ export default function Home() {
           </div>
         </header>
 
-        <form onSubmit={handleSubmit(enviarFormulario)} className="space-y-6">
+        <form onSubmit={manejarEnvioFormulario} className="space-y-6">
           <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
             <div className="space-y-3 border-b border-zinc-200 pb-4">
               <h2 className="text-2xl font-semibold text-zinc-900">1. INFORMACIÓN GENERAL</h2>
@@ -354,16 +373,6 @@ export default function Home() {
             </button>
           </div>
         </form>
-
-        {datosJson && (
-          <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-semibold text-zinc-900">Salida JSON del formulario</h2>
-            <p className="mt-2 text-sm text-zinc-600">Visualice el contenido de cada campo en formato JSON.</p>
-            <pre className="mt-4 overflow-x-auto rounded-3xl bg-zinc-950 p-4 text-sm text-emerald-100">
-              {JSON.stringify(datosJson, null, 2)}
-            </pre>
-          </section>
-        )}
       </div>
     </div>
   );
